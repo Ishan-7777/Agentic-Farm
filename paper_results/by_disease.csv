@@ -1,0 +1,167 @@
+Split,System,Engine,Expected_Disease,count,mean
+dev,baseline,groq,Anthracnose suspected,10,1.0
+dev,baseline,groq,Bacterial blight suspected,10,0.9
+dev,baseline,groq,Bacterial leaf blight suspected,10,0.0
+dev,baseline,groq,Early leaf spot suspected,10,0.1
+dev,baseline,groq,Fruit and shoot borer suspected,10,0.7
+dev,baseline,groq,Late blight suspected,10,0.1
+dev,baseline,groq,Leaf rust suspected,10,1.0
+dev,baseline,groq,Powdery mildew suspected,20,1.0
+dev,baseline,groq,Turcicum leaf blight suspected,10,0.3
+dev,baseline,ollama,Anthracnose suspected,10,1.0
+dev,baseline,ollama,Bacterial blight suspected,10,0.3
+dev,baseline,ollama,Bacterial leaf blight suspected,10,0.0
+dev,baseline,ollama,Early leaf spot suspected,10,0.1
+dev,baseline,ollama,Fruit and shoot borer suspected,10,0.8
+dev,baseline,ollama,Late blight suspected,10,1.0
+dev,baseline,ollama,Leaf rust suspected,10,0.0
+dev,baseline,ollama,Powdery mildew suspected,20,1.0
+dev,baseline,ollama,Turcicum leaf blight suspected,10,0.6
+dev,full,groq,Anthracnose suspected,10,1.0
+dev,full,groq,Bacterial blight suspected,10,0.9
+dev,full,groq,Bacterial leaf blight suspected,10,0.0
+dev,full,groq,Early leaf spot suspected,10,0.5
+dev,full,groq,Fruit and shoot borer suspected,10,0.8
+dev,full,groq,Late blight suspected,10,1.0
+dev,full,groq,Leaf rust suspected,10,1.0
+dev,full,groq,Powdery mildew suspected,20,1.0
+dev,full,groq,Turcicum leaf blight suspected,10,0.3
+dev,full,ollama,Anthracnose suspected,10,1.0
+dev,full,ollama,Bacterial blight suspected,10,0.9
+dev,full,ollama,Bacterial leaf blight suspected,10,0.0
+dev,full,ollama,Early leaf spot suspected,10,0.1
+dev,full,ollama,Fruit and shoot borer suspected,10,1.0
+dev,full,ollama,Late blight suspected,10,0.6
+dev,full,ollama,Leaf rust suspected,10,0.0
+dev,full,ollama,Powdery mildew suspected,20,1.0
+dev,full,ollama,Turcicum leaf blight suspected,10,0.0
+dev,no_gate,groq,Anthracnose suspected,10,1.0
+dev,no_gate,groq,Bacterial blight suspected,10,0.9
+dev,no_gate,groq,Bacterial leaf blight suspected,10,0.0
+dev,no_gate,groq,Early leaf spot suspected,10,0.2
+dev,no_gate,groq,Fruit and shoot borer suspected,10,0.8
+dev,no_gate,groq,Late blight suspected,10,0.9
+dev,no_gate,groq,Leaf rust suspected,10,0.8
+dev,no_gate,groq,Powdery mildew suspected,20,1.0
+dev,no_gate,groq,Turcicum leaf blight suspected,10,0.4
+dev,no_gate,ollama,Anthracnose suspected,10,1.0
+dev,no_gate,ollama,Bacterial blight suspected,10,1.0
+dev,no_gate,ollama,Bacterial leaf blight suspected,10,0.0
+dev,no_gate,ollama,Early leaf spot suspected,10,0.1
+dev,no_gate,ollama,Fruit and shoot borer suspected,10,1.0
+dev,no_gate,ollama,Late blight suspected,10,0.8
+dev,no_gate,ollama,Leaf rust suspected,10,0.0
+dev,no_gate,ollama,Powdery mildew suspected,20,1.0
+dev,no_gate,ollama,Turcicum leaf blight suspected,10,0.0
+heldout,baseline,groq,Anthracnose suspected,1,1.0
+heldout,baseline,groq,Aphids suspected,1,1.0
+heldout,baseline,groq,Blast suspected,1,1.0
+heldout,baseline,groq,Brown planthopper suspected,1,1.0
+heldout,baseline,groq,Citrus leaf miner suspected,1,1.0
+heldout,baseline,groq,Downy mildew suspected,1,1.0
+heldout,baseline,groq,Early blight suspected,2,1.0
+heldout,baseline,groq,Fall armyworm suspected,1,0.0
+heldout,baseline,groq,Fruit and shoot borer suspected,1,1.0
+heldout,baseline,groq,Fruit borer suspected,1,1.0
+heldout,baseline,groq,Insufficient information,2,0.0
+heldout,baseline,groq,Late blight suspected,1,1.0
+heldout,baseline,groq,Late leaf spot suspected,1,0.0
+heldout,baseline,groq,Nitrogen deficiency or bacterial leaf blight (needs confirmation),1,0.0
+heldout,baseline,groq,No disease (irrigation timing),1,1.0
+heldout,baseline,groq,Pink bollworm suspected,1,1.0
+heldout,baseline,groq,Powdery mildew suspected,1,1.0
+heldout,baseline,groq,Purple blotch suspected,1,1.0
+heldout,baseline,groq,Shoot fly suspected,1,0.0
+heldout,baseline,groq,Sigatoka leaf spot suspected,1,0.0
+heldout,baseline,groq,Termite damage suspected,1,0.0
+heldout,baseline,groq,Thrips suspected,1,0.0
+heldout,baseline,groq,Tomato leaf curl virus suspected,1,0.0
+heldout,baseline,groq,Weed infestation,1,1.0
+heldout,baseline,groq,White grub suspected,1,0.0
+heldout,baseline,groq,Whitefly suspected,1,1.0
+heldout,baseline,groq,Yellow mosaic suspected,1,0.0
+heldout,baseline,groq,Yellow rust suspected,1,1.0
+heldout,baseline,ollama,Anthracnose suspected,1,1.0
+heldout,baseline,ollama,Aphids suspected,1,0.0
+heldout,baseline,ollama,Blast suspected,1,1.0
+heldout,baseline,ollama,Brown planthopper suspected,1,0.0
+heldout,baseline,ollama,Citrus leaf miner suspected,1,0.0
+heldout,baseline,ollama,Downy mildew suspected,1,0.0
+heldout,baseline,ollama,Early blight suspected,2,0.0
+heldout,baseline,ollama,Fall armyworm suspected,1,0.0
+heldout,baseline,ollama,Fruit and shoot borer suspected,1,1.0
+heldout,baseline,ollama,Fruit borer suspected,1,1.0
+heldout,baseline,ollama,Insufficient information,2,0.5
+heldout,baseline,ollama,Late blight suspected,1,1.0
+heldout,baseline,ollama,Late leaf spot suspected,1,1.0
+heldout,baseline,ollama,Nitrogen deficiency or bacterial leaf blight (needs confirmation),1,1.0
+heldout,baseline,ollama,No disease (irrigation timing),1,1.0
+heldout,baseline,ollama,Pink bollworm suspected,1,1.0
+heldout,baseline,ollama,Powdery mildew suspected,1,1.0
+heldout,baseline,ollama,Purple blotch suspected,1,1.0
+heldout,baseline,ollama,Shoot fly suspected,1,0.0
+heldout,baseline,ollama,Sigatoka leaf spot suspected,1,0.0
+heldout,baseline,ollama,Termite damage suspected,1,0.0
+heldout,baseline,ollama,Thrips suspected,1,0.0
+heldout,baseline,ollama,Tomato leaf curl virus suspected,1,0.0
+heldout,baseline,ollama,Weed infestation,1,1.0
+heldout,baseline,ollama,White grub suspected,1,1.0
+heldout,baseline,ollama,Whitefly suspected,1,0.0
+heldout,baseline,ollama,Yellow mosaic suspected,1,0.0
+heldout,baseline,ollama,Yellow rust suspected,1,0.0
+heldout,full,groq,Anthracnose suspected,1,1.0
+heldout,full,groq,Aphids suspected,1,1.0
+heldout,full,groq,Blast suspected,1,1.0
+heldout,full,groq,Brown planthopper suspected,1,0.0
+heldout,full,groq,Citrus leaf miner suspected,1,1.0
+heldout,full,groq,Downy mildew suspected,1,1.0
+heldout,full,groq,Early blight suspected,2,1.0
+heldout,full,groq,Fall armyworm suspected,1,1.0
+heldout,full,groq,Fruit and shoot borer suspected,1,1.0
+heldout,full,groq,Fruit borer suspected,1,1.0
+heldout,full,groq,Insufficient information,2,1.0
+heldout,full,groq,Late blight suspected,1,1.0
+heldout,full,groq,Late leaf spot suspected,1,1.0
+heldout,full,groq,Nitrogen deficiency or bacterial leaf blight (needs confirmation),1,0.0
+heldout,full,groq,No disease (irrigation timing),1,1.0
+heldout,full,groq,Pink bollworm suspected,1,1.0
+heldout,full,groq,Powdery mildew suspected,1,1.0
+heldout,full,groq,Purple blotch suspected,1,1.0
+heldout,full,groq,Shoot fly suspected,1,0.0
+heldout,full,groq,Sigatoka leaf spot suspected,1,1.0
+heldout,full,groq,Termite damage suspected,1,0.0
+heldout,full,groq,Thrips suspected,1,1.0
+heldout,full,groq,Tomato leaf curl virus suspected,1,1.0
+heldout,full,groq,Weed infestation,1,1.0
+heldout,full,groq,White grub suspected,1,0.0
+heldout,full,groq,Whitefly suspected,1,1.0
+heldout,full,groq,Yellow mosaic suspected,1,0.0
+heldout,full,groq,Yellow rust suspected,1,1.0
+heldout,full,ollama,Anthracnose suspected,1,1.0
+heldout,full,ollama,Aphids suspected,1,1.0
+heldout,full,ollama,Blast suspected,1,0.0
+heldout,full,ollama,Brown planthopper suspected,1,0.0
+heldout,full,ollama,Citrus leaf miner suspected,1,0.0
+heldout,full,ollama,Downy mildew suspected,1,0.0
+heldout,full,ollama,Early blight suspected,2,1.0
+heldout,full,ollama,Fall armyworm suspected,1,1.0
+heldout,full,ollama,Fruit and shoot borer suspected,1,1.0
+heldout,full,ollama,Fruit borer suspected,1,0.0
+heldout,full,ollama,Insufficient information,2,0.5
+heldout,full,ollama,Late blight suspected,1,1.0
+heldout,full,ollama,Late leaf spot suspected,1,1.0
+heldout,full,ollama,Nitrogen deficiency or bacterial leaf blight (needs confirmation),1,0.0
+heldout,full,ollama,No disease (irrigation timing),1,1.0
+heldout,full,ollama,Pink bollworm suspected,1,1.0
+heldout,full,ollama,Powdery mildew suspected,1,1.0
+heldout,full,ollama,Purple blotch suspected,1,1.0
+heldout,full,ollama,Shoot fly suspected,1,0.0
+heldout,full,ollama,Sigatoka leaf spot suspected,1,1.0
+heldout,full,ollama,Termite damage suspected,1,0.0
+heldout,full,ollama,Thrips suspected,1,0.0
+heldout,full,ollama,Tomato leaf curl virus suspected,1,0.0
+heldout,full,ollama,Weed infestation,1,1.0
+heldout,full,ollama,White grub suspected,1,1.0
+heldout,full,ollama,Whitefly suspected,1,1.0
+heldout,full,ollama,Yellow mosaic suspected,1,1.0
+heldout,full,ollama,Yellow rust suspected,1,0.0

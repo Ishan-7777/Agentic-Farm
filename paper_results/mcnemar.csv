@@ -1,0 +1,13 @@
+Split,Engine,Comparison,Metric,Paired_N,Only_full_passed,Only_other_passed,Difference_pp,McNemar_p
+dev,groq,full vs baseline,APR,100,18,4,14.000000000000002,0.004343509674072266
+dev,groq,full vs baseline,RCR,100,55,0,55.00000000000001,5.551115123125783e-17
+dev,groq,full vs no_gate,APR,100,10,5,5.000000000000004,0.3017578125
+dev,groq,full vs no_gate,RCR,100,5,0,5.000000000000004,0.0625
+dev,ollama,full vs baseline,APR,100,10,12,-1.9999999999999907,0.8318119049072266
+dev,ollama,full vs baseline,RCR,100,39,1,38.0,7.457856554538012e-11
+dev,ollama,full vs no_gate,APR,100,0,3,-2.9999999999999916,0.25
+dev,ollama,full vs no_gate,RCR,100,11,1,9.999999999999998,0.00634765625
+heldout,groq,full vs baseline,APR,30,7,1,20.000000000000007,0.0703125
+heldout,groq,full vs baseline,RCR,27,14,0,51.85185185185186,0.0001220703125
+heldout,ollama,full vs baseline,APR,30,8,4,13.33333333333333,0.3876953125
+heldout,ollama,full vs baseline,RCR,27,16,0,59.25925925925925,3.0517578125e-05

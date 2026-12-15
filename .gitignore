@@ -1,0 +1,17 @@
+# secrets - never upload
+.env
+*.env
+
+# environments, IDE, caches
+.venv/
+venv/
+.idea/
+__pycache__/
+*.pyc
+
+# vector databases (rebuilt by build_knowledge.py)
+knowledge_base/local_agri_db/
+local_agri_db/
+
+# old runs
+old/
