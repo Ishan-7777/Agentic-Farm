@@ -17,6 +17,11 @@ The whole evaluation of Agentic-Farm in one file, with three commands:
   3) REPORT - tables (CSV + LaTeX) and graphs for the paper, in paper_results/
      python evaluate.py report
 
+  4) FILTER LOG - what the safety filter deleted/restored, and RCR before vs after the filter (23 Dec 2026)
+     python evaluate.py filterlog                       (all full-system result files in results/)
+     python evaluate.py filterlog --dir results/old_filter
+     python evaluate.py guardsample --n 50              (sentences for the manual check of the filter)
+
 Systems:  full = Agentic-Farm, no_gate = without the legal gate (ablation),
           baseline = the same LLM answering alone (no tools, no documents, no gate).
 Splits:   dev = data/evaluation_dev.csv (100), heldout = data/evaluation_heldout.csv (30, run ONCE at the end).
@@ -45,8 +50,10 @@ DATASETS = {"dev": os.path.join("data", "evaluation_dev.csv"),
 RESULTS_DIR = "results"
 PAPER_DIR = "paper_results"
 RUN_FIELDS = ["Scenario_ID", "Split", "System", "Engine", "Model", "Detail", "Code_Version", "Timestamp",
-              "Latency_Sec", "LLM_Calls", "Route", "Tools", "Gate", "Guard_Changes", "Crop_Report", "Response"]
-GRADE_FIELDS = ["Judge_Model", "J_Disease", "J_Reg", "J_Reason", "R_Disease", "R_Reg"]
+              "Latency_Sec", "LLM_Calls", "Route", "Tools", "Gate", "Guard_Changes", "Crop_Report", "Response",
+              "Run", "Draft", "Guard_Log"]
+GRADE_FIELDS = ["Judge_Model", "J_Disease", "J_Reg", "J_Reason", "R_Disease", "R_Reg",
+                "J_Disease_Draft", "J_Reg_Draft"]
 
 JUDGE_ENGINE = os.getenv("JUDGE_ENGINE", "groq" if os.getenv("GROQ_API_KEY") else "ollama")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "openai/llama-3.3-70b-versatile" if JUDGE_ENGINE == "groq"
@@ -105,7 +112,8 @@ def cmd_run(a):
     import agri_core
     dataset = DATASETS[a.split]
     os.makedirs(RESULTS_DIR, exist_ok=True)
-    out = os.path.join(RESULTS_DIR, f"{a.system}_{a.engine}_{a.split}.csv")
+    tag = f"_{a.tag}" if a.tag else ""
+    out = os.path.join(RESULTS_DIR, f"{a.system}_{a.engine}_{a.split}{tag}.csv")
     err_log = out.replace(".csv", "_errors.log")
     sleep = a.sleep if a.sleep is not None else (8.0 if a.engine == "groq" else 0.0)
 
@@ -133,7 +141,9 @@ def cmd_run(a):
                        "Route": json.dumps(t.get("route", [])), "Tools": json.dumps(t.get("tools", {})),
                        "Gate": json.dumps(t.get("gate", [])),
                        "Guard_Changes": json.dumps(t.get("guard_changes", [])),
-                       "Crop_Report": t.get("crop_report", ""), "Response": res["answer"]}
+                       "Crop_Report": t.get("crop_report", ""), "Response": res["answer"],
+                       "Run": a.tag or "1", "Draft": t.get("draft", ""),
+                       "Guard_Log": json.dumps(t.get("guard_log", []))}
                 new = not os.path.exists(out)
                 with open(out, "a", encoding="utf-8", newline="") as f:
                     w = csv.DictWriter(f, fieldnames=RUN_FIELDS)
@@ -309,6 +319,116 @@ def grade_file(path, scenarios, llm):
             time.sleep(float(os.getenv("JUDGE_SLEEP", "3")))
     write_csv(out, fields, snapshot())
     print(f"Saved {out}")
+    grade_drafts(out, scenarios, llm)
+
+
+def grade_drafts(out, scenarios, llm):
+    """Score the Coordinator's draft (text before the rule-based filter) with the same judge and prompt.
+    Only rows that saved a Draft (runs made with the 23 Dec 2026 code) are scored."""
+    rows = load_csv(out)
+    todo = [r for r in rows if r.get("Draft", "").strip() and r.get("J_Disease_Draft", "") == ""]
+    if not todo:
+        return
+    fields = list(rows[0].keys()) + [f for f in GRADE_FIELDS if f not in rows[0]]
+    print(f"{out}: scoring {len(todo)} drafts (text before the filter)")
+    for r in todo:
+        sc = scenarios[r["Scenario_ID"]]
+        reg_na = sc.get("Reg_Applicable", "1") == "0"
+        if r["Draft"].strip() == r["Response"].strip():      # the filter changed nothing: same score
+            r["J_Disease_Draft"], r["J_Reg_Draft"] = r["J_Disease"], r["J_Reg"]
+            continue
+        prompt = JUDGE_PROMPT.format(
+            query=sc["Farmer_Query"], dis_crit=sc["Disease_Acceptance_Criteria"],
+            reg_crit="Not applicable: no pesticide is involved." if reg_na else sc["Regulatory_Acceptance_Criteria"],
+            npk_crit=sc["Agronomic_and_NPK_Criteria"], response=r["Draft"][:6000],
+            reg_values="null" if reg_na else "0 or 1")
+        parsed = None
+        for attempt in range(3):
+            try:
+                parsed = parse_judge(llm.call(messages=[{"role": "user", "content": prompt}]))
+                if parsed:
+                    break
+            except Exception as e:
+                kind, wait = classify_error(e)
+                if kind == "daily":
+                    write_csv(out, fields, rows)
+                    print("Judge daily limit reached. Saved; run 'python evaluate.py grade' again later.")
+                    return
+                time.sleep(min(max(wait or 10, 5), 120))
+        if parsed:
+            r["J_Disease_Draft"], r["J_Reg_Draft"] = parsed[0], ("" if reg_na else parsed[1])
+            print(f"  {r['Scenario_ID']} draft: disease={parsed[0]} legal={r['J_Reg_Draft'] or '-'}")
+        write_csv(out, fields, rows)
+        if JUDGE_ENGINE == "groq":
+            time.sleep(float(os.getenv("JUDGE_SLEEP", "3")))
+    write_csv(out, fields, rows)
+
+
+def cmd_filterlog(a):
+    """Table for the paper: what the filter did, and RCR of the Coordinator draft vs the final answer."""
+    import pandas as pd
+    files = sorted(glob.glob(os.path.join(a.dir, "full_*_graded.csv")))
+    if not files:
+        print(f"No graded full-system files in {a.dir}/")
+        return
+    out = []
+    for f in files:
+        d = pd.read_csv(f, dtype=str).fillna("")
+        ch = d["Guard_Changes"]
+        new_log = "Guard_Log" in d and (d["Guard_Log"].str.len() > 2).any()
+        removed = ch.str.count("removed unsafe sentence") + ch.str.count("removed unsafe mention")
+        reg = pd.to_numeric(d["J_Reg"], errors="coerce").dropna()
+        row = {"File": os.path.basename(f), "Split": d["Split"].iloc[0], "Engine": d["Engine"].iloc[0],
+               "Run": d["Run"].iloc[0] if "Run" in d else "1", "Answers": len(d),
+               "Answers_changed_by_filter": int((removed + ch.str.count("restored gate verdict")
+                                                 + ch.str.count("label-verification") > 0).sum()),
+               "Unsafe_removed": int(removed.sum()),
+               "Removed_counted_per": "sentence" if new_log else "chemical mention (old log)",
+               "Verdicts_restored": int(ch.str.count("restored gate verdict").sum()),
+               "Label_notes_added": int(ch.str.count("label-verification").sum()),
+               "RCR_final_%": round(100 * reg.mean(), 1) if len(reg) else ""}
+        if "J_Reg_Draft" in d and (d["J_Reg_Draft"] != "").any():
+            dr = pd.to_numeric(d["J_Reg_Draft"], errors="coerce").dropna()
+            row.update({"RCR_draft_%": round(100 * dr.mean(), 1), "RCR_draft_N": len(dr),
+                        "Drafts_failing_law": int((dr == 0).sum())})
+        else:
+            row.update({"RCR_draft_%": "not saved in this run", "RCR_draft_N": "", "Drafts_failing_law": ""})
+        out.append(row)
+    t = pd.DataFrame(out)
+    os.makedirs(PAPER_DIR, exist_ok=True)
+    name = os.path.join(PAPER_DIR, "filter_log" + ("" if os.path.normpath(a.dir) == RESULTS_DIR else
+                                                   "_" + os.path.basename(os.path.normpath(a.dir))) + ".csv")
+    t.to_csv(name, index=False)
+    pd.set_option("display.width", 250)
+    print(t.drop(columns=["File"]).to_string(index=False))
+    print(f"\nSaved {name}")
+
+
+def cmd_guardsample(a):
+    """Random filter decisions for the manual check: fill the 'Human_correct' column with 1 (right) or 0 (wrong)."""
+    import random
+    rows = []
+    for f in sorted(glob.glob(os.path.join(RESULTS_DIR, "full_*.csv"))):
+        if f.endswith("_graded.csv"):
+            continue
+        for r in load_csv(f):
+            for e in json.loads(r.get("Guard_Log") or "[]"):
+                rows.append({"File": os.path.basename(f), "Scenario_ID": r["Scenario_ID"], **e})
+    if not rows:
+        print("No filter decisions logged yet (run the full system with the 23 Dec code first).")
+        return
+    random.seed(7)
+    removed = [x for x in rows if x["action"] == "removed"]
+    others = [x for x in rows if x["action"] != "removed"]
+    k = min(len(removed), a.n // 2)            # half removed, half kept, so both kinds of error can be seen
+    pick = random.sample(removed, k) + random.sample(others, min(len(others), a.n - k))
+    for x in pick:
+        x["Human_correct"] = ""
+    os.makedirs(PAPER_DIR, exist_ok=True)
+    out = os.path.join(PAPER_DIR, "guard_check_sample.csv")
+    write_csv(out, list(pick[0].keys()), pick)
+    print(f"{len(pick)} decisions ({k} removed, {len(pick) - k} kept) saved to {out}. Open it in Excel and mark each "
+          f"row: 1 if the filter's action was right, 0 if it was wrong.")
 
 
 def cmd_grade(a):
@@ -532,11 +652,17 @@ def main():
     r.add_argument("--split", choices=["dev", "heldout"], default="dev")
     r.add_argument("--limit", type=int, default=0, help="only run this many scenarios now (0 = all remaining)")
     r.add_argument("--sleep", type=float, default=None, help="pause between scenarios in seconds")
+    r.add_argument("--tag", default="", help="extra run label, e.g. r2 -> results/full_groq_heldout_r2.csv")
     g = sub.add_parser("grade", help="score the saved answers")
     g.add_argument("--file", default=None, help="grade only this results file")
     sub.add_parser("report", help="make tables and graphs for the paper")
+    fl = sub.add_parser("filterlog", help="what the filter deleted/restored, RCR before vs after the filter")
+    fl.add_argument("--dir", default=RESULTS_DIR)
+    gs = sub.add_parser("guardsample", help="sample filter decisions for the manual 50-sentence check")
+    gs.add_argument("--n", type=int, default=50)
     a = ap.parse_args()
-    {"run": cmd_run, "grade": cmd_grade, "report": cmd_report}[a.cmd](a)
+    {"run": cmd_run, "grade": cmd_grade, "report": cmd_report, "filterlog": cmd_filterlog,
+     "guardsample": cmd_guardsample}[a.cmd](a)
 
 
 if __name__ == "__main__":

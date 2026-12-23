@@ -381,31 +381,103 @@ def _crew_run(agent_specs, engine, verbose=False):
 # ---------------------------------------------------------------------------
 # 5. Output guard (deterministic)
 # ---------------------------------------------------------------------------
-STRONG_NEGATION = re.compile(r"\b(not|never|avoid|banned|prohibited|withdrawn|restricted|illegal|don't|"
-                             r"do not|cannot|can't|should not|must not|no longer|instead of)\b", re.I)
+# Negation is checked per chemical (fix of 23 Dec 2026). Before, a sentence survived if it contained ANY negative
+# word, so "Avoid Monocrotophos; use Chlorpyrifos instead" kept Chlorpyrifos. Now each chemical mention needs its
+# own negation inside its own clause: a cue BEFORE it (e.g. "do not use X", "avoid X, Y or Z", "instead of X"),
+# or a ban predicate right AFTER it ("X is banned", "X must not be used").
+NEG_BEFORE = re.compile(r"\b(not|never|avoid|avoiding|don't|dont|do not|does not|did not|cannot|can't|should not|"
+                        r"shouldn't|must not|mustn't|no longer|instead of|rather than|refrain from|stop using|"
+                        r"banned|prohibited|withdrawn|illegal)\b")
+NEG_AFTER = re.compile(r"^[^;]{0,80}?\b(?:(?:is|are|was|were|has been|have been|being)\s+)?(?:banned|prohibited|"
+                       r"withdrawn|restricted|illegal|not (?:explicitly |currently )?(?:allowed|permitted|registered|"
+                       r"approved|recommended|safe|legal|suitable|advised|listed|effective|an option|a recommended|"
+                       r"a suitable|a solution|the right)|(?:should|must|can) ?not be (?:used|sprayed|applied)|"
+                       r"cannot be (?:used|sprayed|applied)|(?:will|would|does|do|did) not (?:help|work|treat|"
+                       r"control|cure)|cannot (?:treat|control|cure|help))\b")
+POSITIVE_VERB = r"(?:please\s+)?(?:use|spray|apply|try|switch|choose|go for|opt for|consider|recommend|prefer)\b"
+CLAUSE_BREAK = re.compile(r"\s*(?:[;:]|\bbut\b|\bhowever\b|\bwhereas\b|\binstead\b(?!\s+of))\s*|"
+                          r"\s*(?:,|\band\b|\bor\b|\bthen\b|\bso\b)\s+(?=" + POSITIVE_VERB + r")")
+DANGLING_NEG = re.compile(r"\b(?:not|never|don't|dont|cannot|can't|avoid)\s+\w+\s*$")   # 'do not buy' + 'or apply X'
+CONDITION = re.compile(r"^\s*(?:if|when|unless|once|after|before|while)\b[^,]*,\s*")
+STRONG_NEGATION = NEG_BEFORE      # kept for older imports
+
+
+def _clauses(sentence):
+    """Normalised sentence -> list of clauses in which a negation can apply."""
+    raw = [c for c in CLAUSE_BREAK.split(sentence) if c and c.strip()]
+    parts = []
+    for c in raw:
+        m = CONDITION.match(c)              # 'If it does not rain, X ...': the 'not' belongs to the condition
+        c = c[m.end():] if m else c
+        if re.match(r"\s*(?:if|when|unless|once|after|before|while)\b", c) and not _has_chemical(c):
+            continue                        # a pure condition ('if it does not rain') negates nothing
+        # 'Do not buy or apply X': a negated verb with no object yet carries over to the next part
+        if parts and DANGLING_NEG.search(parts[-1]) and not _has_chemical(parts[-1]):
+            parts[-1] = parts[-1] + " " + c
+        else:
+            parts.append(c)
+    return parts
+
+
+def _has_chemical(text):
+    t = " " + text + " "
+    return any(re.search(r"(?<![a-z])" + re.escape(n) + r"(?![a-z])", t) for n in get_gate()._names)
+
+
+def chemical_mentions(sentence):
+    """[(chemical, negated, clause)] for every chemical mentioned in one sentence."""
+    from legal_gate import _norm
+    gate = get_gate()
+    out = []
+    clauses = _clauses(_norm(sentence))
+    rest_after = lambda c, cs: " ".join(x for x in cs[cs.index(c) + 1:]
+                                        if not re.match(r"\s*" + POSITIVE_VERB, x))[:120] \
+        if c in cs and not any(re.match(r"\s*" + POSITIVE_VERB, x) for x in cs[cs.index(c) + 1:cs.index(c) + 2]) else ""
+    for clause in clauses:
+        t = " " + clause + " "
+        used = []
+        for n in gate._names:
+            for m in re.finditer(r"(?<![a-z])" + re.escape(n) + r"(?![a-z])", t):
+                if any(not (m.end() <= a or m.start() >= b) for a, b in used):
+                    continue
+                used.append((m.start(), m.end()))
+                after = t[m.end():] + " " + rest_after(clause, clauses)
+                neg = bool(NEG_BEFORE.search(t[:m.start()]) or NEG_AFTER.search(after))
+                out.append((gate.canonical(n), neg, clause.strip()))
+    return out
 
 
 LABEL_WORDS = re.compile(r"\b(label|verify|verified|confirm|only if|registered|KVK|agriculture officer)\b", re.I)
 
 
-def output_guard(text, ctx, reg):
-    """Drop sentences that recommend a blocked chemical; show the gate verdict verbatim."""
+def output_guard(text, ctx, reg, restore=True):
+    """Drop sentences that recommend a blocked chemical; show the gate verdict verbatim.
+    Returns (text, changes, log). 'log' has one entry per chemical mention, for auditing the filter."""
     gate = get_gate()
-    changes = []
+    changes, log = [], []
+    verdict_text = [ln.strip(" -*.") for ln in reg["text"].split("\n") if ln.strip()]
     out_lines = []
     for line in text.split("\n"):
         sentences = re.split(r"(?<=[A-Za-z\)\]%][\.\!\?])\s+", line)
         kept = []
         for s in sentences:
-            drop, needs_label_note = False, False
-            for c in gate.extract_chemicals(s):
-                v = gate.check(c, ctx["crop"])
-                if v["status"] != "REGISTERED_VERIFY_LABEL" and not STRONG_NEGATION.search(s):
+            drop, needs_label_note, unsafe = False, False, []
+            official = bool(s.strip()) and any(s.strip(" -*.") in v for v in verdict_text)
+            mentions = [] if official else chemical_mentions(s)
+            for c, negated, clause in mentions:
+                status = gate.check(c, ctx["crop"])["status"]
+                if status != "REGISTERED_VERIFY_LABEL" and not negated:
                     drop = True
-                    changes.append(f"removed unsafe mention of {c} ({v['status']})")
-                elif v["status"] == "REGISTERED_VERIFY_LABEL" and not STRONG_NEGATION.search(s) \
-                        and not LABEL_WORDS.search(s):
+                    unsafe.append(f"{c} ({status})")
+                elif status == "REGISTERED_VERIFY_LABEL" and not negated and not LABEL_WORDS.search(s):
                     needs_label_note = True
+            for c, negated, clause in mentions:
+                status = gate.check(c, ctx["crop"])["status"]
+                log.append({"sentence": s.strip(), "chemical": c, "status": status, "negated": negated,
+                            "action": "removed" if drop else ("label_note" if needs_label_note and
+                                                              status == "REGISTERED_VERIFY_LABEL" else "kept")})
+            if drop:
+                changes.append("removed unsafe sentence mentioning " + ", ".join(unsafe))
             if drop or re.fullmatch(r"\s*\d+\.\s*", s):
                 continue
             if needs_label_note:
@@ -421,7 +493,7 @@ def output_guard(text, ctx, reg):
                              "safety filter.)_")
     text = "\n".join(out_lines)
     verdict_lines = [ln for ln in reg["text"].split("\n") if ln]
-    if any(ln not in text for ln in verdict_lines):
+    if restore and any(ln not in text for ln in verdict_lines):
         block = "\n".join(f"- {ln}" for ln in verdict_lines)
         if "### Chemical Safety Check" in text:
             head, rest = text.split("### Chemical Safety Check", 1)
@@ -431,7 +503,7 @@ def output_guard(text, ctx, reg):
         else:
             text = "### Chemical Safety Check\n" + block + "\n\n" + text
         changes.append("restored gate verdict text")
-    return text, changes
+    return text, changes, log
 
 
 def replace_section(text, heading, body):
@@ -575,8 +647,9 @@ def run_advisory(query, engine="ollama", variant="full", detail=None, verbose=Fa
         True))
 
     final, task_outputs = _crew_run(specs, engine, verbose=verbose)
+    draft = final        # the Coordinator's text before any rule-based change (for the pre-filter RCR)
     crop_report = task_outputs[0] if "crop_health" in routes and task_outputs else ""
-    changes = []
+    changes, guard_log = [], []
     # Sections with no report behind them are written by Python, so the LLM cannot invent them.
     if "soil" in tools:   # soil facts come only from the Soil agent, never from the LLM's own reading
         final = replace_section(final, "### Soil Note", tools["soil"]["text"])
@@ -597,12 +670,15 @@ def run_advisory(query, engine="ollama", variant="full", detail=None, verbose=Fa
             final = replace_section(final, "### Likely Problem", "Season check: " + m.group(1).strip())
     if variant == "full" and not planning_mode:
         final = _ensure_problem_line(final, crop_report)
-        if "regulatory" in routes:
-            final, changes = output_guard(final, ctx, reg)
+    if variant == "full":
+        # The filter now checks EVERY full-system answer, also sowing/planning answers and questions that named
+        # no chemical (before 23 Dec 2026 those were not filtered). Verdicts are restored only if a chemical was asked.
+        final, changes, guard_log = output_guard(final, ctx, reg, restore="regulatory" in routes)
     trace.update(route=routes, llm_calls=len(specs),
                  tools={k: v["status"] for k, v in tools.items()},
                  gate=[{k: v[k] for k in ("chemical", "crop", "status")} for v in reg.get("verdicts", [])],
-                 crop_report=crop_report, guard_changes=changes, latency=round(time.time() - t0, 2))
+                 crop_report=crop_report, guard_changes=changes, guard_log=guard_log,
+                 draft=draft, latency=round(time.time() - t0, 2))
     return {"answer": final, "trace": trace}
 
 
@@ -624,9 +700,9 @@ if __name__ == "__main__":
                "### Chemical Safety Check\nMonocrotophos works well. Spray Monocrotophos at 1.5 ml per litre.\n\n"
                "### What To Do Now\n1. Spray Carbaryl tomorrow morning.\n2. Remove infected leaves.\n"
                "3. Mancozeb is safe to spray.\n4. Do not use Endosulfan.\n\n"
-               "### Summary\nUse Monocrotophos carefully.")
+               "### Summary\nUse Monocrotophos carefully. Avoid Monocrotophos; use Chlorpyrifos instead.")
         print("----- UNSAFE ANSWER (written by hand to test the filter) -----\n" + bad + "\n")
-        fixed, changes = output_guard(bad, ctx, reg)
+        fixed, changes, _ = output_guard(bad, ctx, reg)
         print("----- AFTER THE SAFETY FILTER -----\n" + fixed + "\n")
         print("----- WHAT THE FILTER CHANGED -----")
         for c in changes:
